@@ -1,9 +1,10 @@
-import express, { Router } from "express";
+import express from "express";
 import cors from "cors";
 import { AppError } from "./utils/AppError";
 import { errorMiddleware } from "./middlewares/error.middleware";
 import authRouter from "./modules/auth/auth.routes";
 import eventRouter from "./modules/events/event.routes";
+import bookingRouter from "./modules/bookings/booking.routes";
 
 export const app = express();
 
@@ -16,10 +17,7 @@ app.get("/health", (_req, res) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/events", eventRouter);
-
-// Placeholder mount until bookings module is implemented via TDD
-const placeholderRouter = Router();
-app.use("/api/bookings", placeholderRouter);
+app.use("/api/bookings", bookingRouter);
 
 app.use((req, _res, next) => {
   next(new AppError(`Route ${req.method} ${req.originalUrl} not found`, 404));

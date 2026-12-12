@@ -4,6 +4,14 @@ import { authenticate } from "../../middlewares/auth.middleware";
 import { requireRole } from "../../middlewares/role.middleware";
 import { validate } from "../../middlewares/validate.middleware";
 import {
+  addSeatsController,
+  bookTicketsController,
+} from "../bookings/booking.controller";
+import {
+  addSeatsSchema,
+  bookTicketsSchema,
+} from "../bookings/booking.schema";
+import {
   createEventController,
   deleteEventController,
   listEventsController,
@@ -44,6 +52,17 @@ eventRouter.delete(
   requireRole(Role.ADMIN),
   validate({ params: eventIdParamSchema }),
   deleteEventController
+);
+eventRouter.post(
+  "/:id/book",
+  validate({ params: eventIdParamSchema, body: bookTicketsSchema }),
+  bookTicketsController
+);
+eventRouter.post(
+  "/:id/add-seats",
+  requireRole(Role.ADMIN),
+  validate({ params: eventIdParamSchema, body: addSeatsSchema }),
+  addSeatsController
 );
 
 export default eventRouter;
