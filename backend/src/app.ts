@@ -3,6 +3,7 @@ import cors from "cors";
 import { AppError } from "./utils/AppError";
 import { errorMiddleware } from "./middlewares/error.middleware";
 import authRouter from "./modules/auth/auth.routes";
+import eventRouter from "./modules/events/event.routes";
 
 export const app = express();
 
@@ -14,10 +15,10 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api/auth", authRouter);
+app.use("/api/events", eventRouter);
 
-// Placeholder mounts until events and bookings modules are implemented via TDD
+// Placeholder mount until bookings module is implemented via TDD
 const placeholderRouter = Router();
-app.use("/api/events", placeholderRouter);
 app.use("/api/bookings", placeholderRouter);
 
 app.use((req, _res, next) => {
