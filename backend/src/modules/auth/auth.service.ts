@@ -1,8 +1,36 @@
 import bcrypt from "bcryptjs";
 import { Role } from "@prisma/client";
 import { prisma } from "../../config/prisma";
+import { AppError } from "../../utils/AppError";
 import { signToken } from "../../utils/jwt";
-import { RegisterInput } from "./auth.schema";
+import { LoginInput, RegisterInput } from "./auth.schema";
+
+interface SafeUser {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  createdAt: Date;
+}
+
+function buildAuthResponse(user: SafeUser) {
+  const token = signToken({
+    userId: user.id,
+    email: user.email,
+    role: user.role,
+  });
+
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      createdAt: user.createdAt,
+    },
+    token,
+  };
+}
 
 export async function registerUser(input: RegisterInput) {
   const hashedPassword = await bcrypt.hash(input.password, 10);
@@ -23,11 +51,17 @@ export async function registerUser(input: RegisterInput) {
     },
   });
 
-  const token = signToken({
-    userId: user.id,
-    email: user.email,
-    role: user.role,
+  return buildAuthResponse(user);
+}
+
+export async function loginUser(input: LoginInput) {
+  const user = await prisma.user.findUnique({
+    where: { email: input.email },
   });
 
-  return { user, token };
+  if (!user || !(await bcrypt.compare(input.password, user.password))) {
+    throw new AppError("Invalid email or password", 401);
+  }
+
+  return buildAuthResponse(user);
 }
