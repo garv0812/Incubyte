@@ -193,4 +193,279 @@ describe("Events API - POST /api/events & GET /api/events", () => {
       ]);
     });
   });
+
+  describe("GET /api/events/search", () => {
+    const day5 = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    const day10 = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    const day20 = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+
+    beforeEach(async () => {
+      await prisma.event.createMany({
+        data: [
+          {
+            eventCode: "EVT-ROCK",
+            name: "Indie Rock Concert",
+            venue: "Mumbai Arena",
+            category: "concert",
+            date: day5,
+            price: 50,
+            capacity: 200,
+            availableSeats: 200,
+          },
+          {
+            eventCode: "EVT-TECH",
+            name: "TypeScript Summit",
+            venue: "Bengaluru Tech Park",
+            category: "conference",
+            date: day10,
+            price: 150,
+            capacity: 100,
+            availableSeats: 100,
+          },
+          {
+            eventCode: "EVT-PLAY",
+            name: "Hamlet Live",
+            venue: "Delhi Theatre",
+            category: "theatre",
+            date: day20,
+            price: 80,
+            capacity: 60,
+            availableSeats: 60,
+          },
+        ],
+      });
+    });
+
+    it("returns 401 when unauthenticated", async () => {
+      const res = await request(app).get("/api/events/search?category=concert");
+
+      expect(res.status).toBe(401);
+    });
+
+    it("filters events by name and venue substrings", async () => {
+      const userAuth = await createAuthHeader(Role.USER, "search-1");
+
+      const byName = await request(app)
+        .get("/api/events/search")
+        .query({ name: "summit" })
+        .set("Authorization", userAuth);
+
+      expect(byName.status).toBe(200);
+      expect(byName.body.events).toHaveLength(1);
+      expect(byName.body.events[0].eventCode).toBe("EVT-TECH");
+
+      const byVenue = await request(app)
+        .get("/api/events/search")
+        .query({ venue: "Mumbai" })
+        .set("Authorization", userAuth);
+
+      expect(byVenue.status).toBe(200);
+      expect(byVenue.body.events).toHaveLength(1);
+      expect(byVenue.body.events[0].eventCode).toBe("EVT-ROCK");
+    });
+
+    it("filters events by category, price range, and date range", async () => {
+      const userAuth = await createAuthHeader(Role.USER, "search-2");
+
+      const byCategory = await request(app)
+        .get("/api/events/search")
+        .query({ category: "theatre" })
+        .set("Authorization", userAuth);
+
+      expect(byCategory.status).toBe(200);
+      expect(byCategory.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+        "EVT-PLAY",
+      ]);
+
+      const byPrice = await request(app)
+        .get("/api/events/search")
+        .query({ minPrice: "40", maxPrice: "100" })
+        .set("Authorization", userAuth);
+
+      expect(byPrice.status).toBe(200);
+      expect(byPrice.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+        "EVT-ROCK",
+        "EVT-PLAY",
+      ]);
+
+      const startDate = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000).toISOString();
+      const endDate = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString();
+      const byDate = await request(app)
+        .get("/api/events/search")
+        .query({ startDate, endDate })
+        .set("Authorization", userAuth);
+
+      expect(byDate.status).toBe(200);
+      expect(byDate.body.events.map((e: { eventCode: string }) => e.eventCode)).toEqual([
+        "EVT-TECH",
+      ]);
+    });
+
+    it("returns 400 Bad Request for invalid search range query parameters", async () => {
+      const userAuth = await createAuthHeader(Role.USER, "search-3");
+
+      const res = await request(app)
+        .get("/api/events/search")
+        .query({ minPrice: "200", maxPrice: "50" })
+        .set("Authorization", userAuth);
+
+      expect(res.status).toBe(400);
+      expect(res.body.status).toBe("error");
+    });
+  });
+
+  describe("PUT /api/events/:id", () => {
+    it("returns 403 when non-admin USER tries to update an event", async () => {
+      const userAuth = await createAuthHeader(Role.USER, "upd-user");
+      const event = await prisma.event.create({
+        data: {
+          ...validEventPayload,
+          date: new Date(futureDate),
+          availableSeats: validEventPayload.capacity,
+        },
+      });
+
+      const res = await request(app)
+        .put(`/api/events/${event.id}`)
+        .set("Authorization", userAuth)
+        .send({ name: "Unauthorized Edit" });
+
+      expect(res.status).toBe(403);
+    });
+
+    it("updates event details as ADMIN and returns 200", async () => {
+      const adminAuth = await createAuthHeader(Role.ADMIN, "upd-admin");
+      const event = await prisma.event.create({
+        data: {
+          ...validEventPayload,
+          date: new Date(futureDate),
+          availableSeats: validEventPayload.capacity,
+        },
+      });
+
+      const res = await request(app)
+        .put(`/api/events/${event.id}`)
+        .set("Authorization", adminAuth)
+        .send({
+          name: "Cloud Architecture Conf v2",
+          venue: "Hyderabad Expo",
+          price: 120,
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.event).toMatchObject({
+        id: event.id,
+        name: "Cloud Architecture Conf v2",
+        venue: "Hyderabad Expo",
+        price: 120,
+      });
+    });
+
+    it("returns 404 when updating a non-existent event", async () => {
+      const adminAuth = await createAuthHeader(Role.ADMIN, "upd-404");
+
+      const res = await request(app)
+        .put("/api/events/00000000-0000-0000-0000-000000000000")
+        .set("Authorization", adminAuth)
+        .send({ name: "Ghost Event" });
+
+      expect(res.status).toBe(404);
+    });
+
+    it("returns 409 Conflict when updating eventCode to an existing code", async () => {
+      const adminAuth = await createAuthHeader(Role.ADMIN, "upd-409");
+      const first = await prisma.event.create({
+        data: {
+          ...validEventPayload,
+          eventCode: "EVT-FIRST",
+          date: new Date(futureDate),
+          availableSeats: validEventPayload.capacity,
+        },
+      });
+      const second = await prisma.event.create({
+        data: {
+          ...validEventPayload,
+          eventCode: "EVT-SECOND",
+          date: new Date(futureDate),
+          availableSeats: validEventPayload.capacity,
+        },
+      });
+
+      const res = await request(app)
+        .put(`/api/events/${second.id}`)
+        .set("Authorization", adminAuth)
+        .send({ eventCode: first.eventCode });
+
+      expect(res.status).toBe(409);
+      expect(res.body.status).toBe("error");
+    });
+
+    it("returns 400 Bad Request when update payload is invalid", async () => {
+      const adminAuth = await createAuthHeader(Role.ADMIN, "upd-400");
+      const event = await prisma.event.create({
+        data: {
+          ...validEventPayload,
+          date: new Date(futureDate),
+          availableSeats: validEventPayload.capacity,
+        },
+      });
+
+      const res = await request(app)
+        .put(`/api/events/${event.id}`)
+        .set("Authorization", adminAuth)
+        .send({ price: -5 });
+
+      expect(res.status).toBe(400);
+    });
+  });
+
+  describe("DELETE /api/events/:id", () => {
+    it("returns 403 when non-admin USER tries to delete an event", async () => {
+      const userAuth = await createAuthHeader(Role.USER, "del-user");
+      const event = await prisma.event.create({
+        data: {
+          ...validEventPayload,
+          date: new Date(futureDate),
+          availableSeats: validEventPayload.capacity,
+        },
+      });
+
+      const res = await request(app)
+        .delete(`/api/events/${event.id}`)
+        .set("Authorization", userAuth);
+
+      expect(res.status).toBe(403);
+    });
+
+    it("deletes an event as ADMIN and returns 200", async () => {
+      const adminAuth = await createAuthHeader(Role.ADMIN, "del-admin");
+      const event = await prisma.event.create({
+        data: {
+          ...validEventPayload,
+          date: new Date(futureDate),
+          availableSeats: validEventPayload.capacity,
+        },
+      });
+
+      const res = await request(app)
+        .delete(`/api/events/${event.id}`)
+        .set("Authorization", adminAuth);
+
+      expect(res.status).toBe(200);
+      expect(res.body.message).toEqual(expect.any(String));
+
+      const deleted = await prisma.event.findUnique({ where: { id: event.id } });
+      expect(deleted).toBeNull();
+    });
+
+    it("returns 404 when deleting a non-existent event", async () => {
+      const adminAuth = await createAuthHeader(Role.ADMIN, "del-404");
+
+      const res = await request(app)
+        .delete("/api/events/00000000-0000-0000-0000-000000000000")
+        .set("Authorization", adminAuth);
+
+      expect(res.status).toBe(404);
+    });
+  });
 });
