@@ -2,6 +2,21 @@ export type Role = "USER" | "ADMIN";
 
 export type BookingStatus = "CONFIRMED" | "CANCELLED";
 
+export const EVENT_CATEGORIES = [
+  "concert",
+  "conference",
+  "sports",
+  "theatre",
+  "workshop",
+  "festival",
+  "comedy",
+  "exhibition",
+  "networking",
+  "seminar",
+  "dance",
+  "other",
+] as const;
+
 export interface User {
   id: string;
   name: string;
