@@ -5,20 +5,45 @@ import { requireRole } from "../../middlewares/role.middleware";
 import { validate } from "../../middlewares/validate.middleware";
 import {
   createEventController,
+  deleteEventController,
   listEventsController,
+  searchEventsController,
+  updateEventController,
 } from "./event.controller";
-import { createEventSchema } from "./event.schema";
+import {
+  createEventSchema,
+  eventIdParamSchema,
+  searchEventsQuerySchema,
+  updateEventSchema,
+} from "./event.schema";
 
 export const eventRouter = Router();
 
 eventRouter.use(authenticate);
 
 eventRouter.get("/", listEventsController);
+eventRouter.get(
+  "/search",
+  validate({ query: searchEventsQuerySchema }),
+  searchEventsController
+);
 eventRouter.post(
   "/",
   requireRole(Role.ADMIN),
   validate({ body: createEventSchema }),
   createEventController
+);
+eventRouter.put(
+  "/:id",
+  requireRole(Role.ADMIN),
+  validate({ params: eventIdParamSchema, body: updateEventSchema }),
+  updateEventController
+);
+eventRouter.delete(
+  "/:id",
+  requireRole(Role.ADMIN),
+  validate({ params: eventIdParamSchema }),
+  deleteEventController
 );
 
 export default eventRouter;
